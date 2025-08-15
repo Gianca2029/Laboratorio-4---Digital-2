@@ -1,0 +1,156 @@
+//Giancarlo Rosa 
+//Laboratorio 4 - Digital 2
+
+//Librerías 
+
+#include <Arduino.h>
+#include "driver/ledc.h"
+
+// Pines
+#define led_R 23
+#define led_G 22
+#define led_B 15
+#define Boton_brillo 32 
+#define Boton_color 4
+
+// Pines para Servo
+
+#define servoPin 26
+#define Boton_right 19
+#define Boton_left 21
+
+
+// Canales PWM
+#define Channel_R 0
+#define Channel_G 1
+#define Channel_B 2
+#define Channel_S 3
+
+// Configuración PWM leds
+const int freq = 5000;
+const int res = 8;
+
+// Configuración PWM servo
+const int freq_s = 50;
+const int res_s = 12;
+
+// Variables de estado
+int color = 0;  // 0 = Azul, 1 = Rojo, 2 = Verde
+int brilloR = 0;
+int brilloG = 0;
+int brilloB = 0;
+int brillo_valores[5] = {0, 85, 170, 255, 0};
+
+// variables de estado de servo 
+
+int posiciones[5] = {0, 45, 90, 135, 180};
+int contador_servo = 0;
+
+
+// Debounce
+unsigned long colorB_estadop = 0;
+unsigned long brilloB_estadop = 0;
+const unsigned long debounce_time = 500;
+unsigned long derechaB_estadop = 0;
+unsigned long izquierdaB_estadop = 0;
+
+// Prototipo
+void setcolor();
+void Servito(int grados);
+
+
+void setup() {
+  pinMode(Boton_brillo, INPUT_PULLUP);
+  pinMode(Boton_color, INPUT_PULLUP);
+
+  ledcSetup(Channel_R, freq, res);
+  ledcSetup(Channel_G, freq, res);
+  ledcSetup(Channel_B, freq, res);
+
+  ledcSetup(Channel_S, freq_s, res_s);
+
+  ledcAttachPin(led_R, Channel_R);
+  ledcAttachPin(led_G, Channel_G);
+  ledcAttachPin(led_B, Channel_B);
+
+  ledcAttachPin(servoPin, Channel_S);
+
+  pinMode(Boton_right, INPUT_PULLUP);
+  pinMode(Boton_left, INPUT_PULLUP);
+
+  setcolor();
+  Servito(posiciones[contador_servo]);
+}
+
+void loop() {
+  // Botón de cambio de color
+  if (digitalRead(Boton_color) == LOW && (millis() - colorB_estadop > debounce_time)) {
+    colorB_estadop = millis();
+    color = (color + 1) % 4;  // Cambia entre 0, 1, 2
+    setcolor();
+  }
+
+  // Botón de brillo
+  if (digitalRead(Boton_brillo) == LOW && (millis() - brilloB_estadop > debounce_time)) {
+    brilloB_estadop = millis();
+    if (color == 1) {
+      brilloR = (brilloR + 1) % 4;
+    } else if (color == 2) {
+      brilloG = (brilloG + 1) % 4;
+    } else if (color == 0) {
+      brilloB = (brilloB + 1) % 4;
+    }
+    setcolor();
+  }
+
+  // Botón derecha
+if (digitalRead(Boton_right) == LOW && (millis() - derechaB_estadop > debounce_time)) {
+    if (contador_servo < 4) contador_servo++;
+    Servito(posiciones[contador_servo]);
+    derechaB_estadop = millis();
+}
+
+// Botón izquierda
+if (digitalRead(Boton_left) == LOW && (millis() - izquierdaB_estadop > debounce_time)) {
+    if (contador_servo > 0) contador_servo--;
+    Servito(posiciones[contador_servo]);
+    izquierdaB_estadop = millis();
+}
+
+}
+
+void setcolor() {
+  if (color == 3) { // MODO SERVO
+    int pos = posiciones[contador_servo];
+    if (pos == 0 || pos == 180) {
+      ledcWrite(Channel_R, 0);
+      ledcWrite(Channel_G, 0);
+      ledcWrite(Channel_B, 0);
+    } else if (pos == 45) {
+      ledcWrite(Channel_R, 255);
+      ledcWrite(Channel_G, 0);
+      ledcWrite(Channel_B, 0);
+    } else if (pos == 90) {
+      ledcWrite(Channel_R, 0);
+      ledcWrite(Channel_G, 255);
+      ledcWrite(Channel_B, 0);
+    } else if (pos == 135) {
+      ledcWrite(Channel_R, 0);
+      ledcWrite(Channel_G, 0);
+      ledcWrite(Channel_B, 255);
+    }
+  } else { 
+    // MODO LED NORMAL
+    ledcWrite(Channel_R, brillo_valores[brilloR]);
+    ledcWrite(Channel_G, brillo_valores[brilloG]);
+    ledcWrite(Channel_B, brillo_valores[brilloB]);
+  }
+}
+
+
+void Servito(int grados) {
+  uint32_t duty_min = 0;  // 1 ms
+  uint32_t duty_max = 4095;  // 2 ms
+  uint32_t duty_cycle = map(grados, 0, 180, duty_min, duty_max);
+  ledcWrite(Channel_S, duty_cycle);
+}
